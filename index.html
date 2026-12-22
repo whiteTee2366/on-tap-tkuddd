@@ -59,6 +59,13 @@ label.tg{font-size:.88rem;display:flex;gap:6px;align-items:center;cursor:pointer
 .opt.dim{opacity:.6}
 .exp{display:none;margin-top:12px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-size:.93rem}
 .q.done .exp{display:block}
+.q .form{display:inline-block;font-size:.75rem;font-weight:600;color:var(--accent);margin-bottom:6px}
+.q .stmt{border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:0 0 12px;background:var(--accent-soft)}
+.q .stmt b{display:block;font-size:.75rem;opacity:.7;margin-bottom:4px;font-weight:600}
+.opt .t small{display:block;opacity:.75;margin-top:3px}
+.recall{display:flex;gap:8px;flex-wrap:wrap}
+.recall .ansbox{width:100%;border-left:4px solid var(--ok);border-radius:8px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-left-width:4px}
+
 .q.ok .exp{border-left-color:var(--ok)}
 .q.no .exp{border-left-color:var(--bad)}
 .verdict{font-weight:700;margin-bottom:4px}
@@ -91,6 +98,16 @@ label.tg{font-size:.88rem;display:flex;gap:6px;align-items:center;cursor:pointer
       <option value="all">Tất cả câu hỏi</option>
       <option value="BG">Chỉ câu lấy từ bài giảng</option>
       <option value="BS">Chỉ câu bổ sung theo đề cương</option>
+    </select>
+  </div>
+  <div class="row"><span class="lbl">Cách hỏi</span>
+    <select id="formSel">
+      <option value="goc">Gốc – chọn 1 trong 4 đáp án</option>
+      <option value="mix">Trộn nhiều dạng (khuyên dùng để hiểu bản chất)</option>
+      <option value="tf">Đúng / Sai – xét một nhận định</option>
+      <option value="rev">Hỏi ngược – cho đáp án, tìm câu hỏi</option>
+      <option value="odd">Tìm phát biểu SAI trong 4 phát biểu</option>
+      <option value="recall">Tự nhớ – ẩn đáp án, tự trả lời rồi tự chấm</option>
     </select>
   </div>
   <div class="row"><span class="lbl">Tùy chọn</span>
@@ -573,50 +590,123 @@ QB.push(
     return QS.filter(q=>(chap==="all"||q.c===chap)&&(t==="all"||q.t===t)&&(s==="all"||q.s.startsWith(s)));
   }
 
+  // ===== Các dạng hỏi: cùng nội dung, khác cách hỏi =====
+  const FORMS = {goc:"Dạng gốc",tf:"Đúng / Sai",rev:"Hỏi ngược",odd:"Tìm phát biểu SAI",recall:"Tự nhớ"};
+  const pick = a => a[Math.floor(Math.random()*a.length)];
+  // Câu khác cùng chủ đề (thiếu thì lấy cùng chương) để làm phương án nhiễu
+  function others(q,n){
+    let pool = shuffle(QS.filter(x=>x.id!==q.id && x.t===q.t && x.q!==q.q));
+    if(pool.length<n) pool = pool.concat(shuffle(QS.filter(x=>x.id!==q.id && x.t!==q.t && x.c===q.c)));
+    return pool.slice(0,n);
+  }
+  function buildView(q,form){
+    const right = q.o[q.a];
+    if(form==="tf"){
+      const isTrue = Math.random()<0.5;
+      const shown = isTrue ? right : pick(q.o.filter((_,i)=>i!==q.a));
+      return {form, h:"Nhận định sau ĐÚNG hay SAI?", stmt:["Câu hỏi: "+q.q, "Trả lời: "+shown],
+        opts:[{t:"Đúng",ok:isTrue},{t:"Sai",ok:!isTrue}], fixed:true,
+        extra: isTrue ? "Nhận định ĐÚNG." : "Nhận định SAI. Đáp án đúng là: «"+right+"»"};
+    }
+    if(form==="rev"){
+      const o = others(q,3);
+      return {form, h:"Nội dung dưới đây là câu trả lời đúng cho câu hỏi nào?", stmt:["Đáp án", right],
+        opts:[{t:q.q,ok:true}].concat(o.map(x=>({t:x.q,ok:false}))),
+        extra:"Câu hỏi gốc: «"+q.q+"»"};
+    }
+    if(form==="odd"){
+      const o = others(q,3);
+      const wrongAns = pick(q.o.filter((_,i)=>i!==q.a));
+      return {form, h:"Phát biểu nào dưới đây SAI?",
+        opts:[{t:q.q,sub:"→ "+wrongAns,ok:true}].concat(o.map(x=>({t:x.q,sub:"→ "+x.o[x.a],ok:false}))),
+        extra:"Phát biểu sai là câu «"+q.q+"». Đáp án đúng phải là: «"+right+"». Ba phát biểu còn lại đều đúng."};
+    }
+    return {form:"goc", h:q.q, opts:q.o.map((t,i)=>({t,ok:i===q.a,oi:i}))};
+  }
+
   function render(list){
     current = list; answered = {};
     const box=$("list"); box.innerHTML=""; $("result").classList.remove("show");
     if(!list.length){ box.innerHTML='<div class="empty">Không có câu hỏi nào phù hợp bộ lọc.</div>'; updateScore(); return; }
-    const shufO=$("shufO").checked;
+    const shufO=$("shufO").checked, mode=$("formSel").value;
     list.forEach((q,idx)=>{
+      const form = mode==="mix" ? pick(["goc","tf","rev","odd","recall"]) : mode;
       const card=document.createElement("div"); card.className="q"; card.dataset.id=q.id;
       const meta=document.createElement("div"); meta.className="meta";
       meta.innerHTML='<span class="tag"></span><span class="tag"></span>';
       meta.children[0].textContent="Câu "+(idx+1)+" · "+CH_NAMES[q.c];
       meta.children[1].textContent=q.t;
-      const h=document.createElement("h3"); h.textContent=q.q;
-      const opts=document.createElement("div"); opts.className="opts";
-      const order = shufO ? shuffle(q.o.map((_,i)=>i)) : fixedOrder(q);
-      order.forEach((oi,pos)=>{
-        const b=document.createElement("button"); b.className="opt"; b.dataset.oi=oi;
-        b.innerHTML='<span class="k"></span><span class="t"></span><span class="mk"></span>';
-        b.children[0].textContent="ABCDEF"[pos]; b.children[1].textContent=q.o[oi];
-        b.onclick=()=>choose(card,q,oi);
-        opts.appendChild(b);
-      });
       const exp=document.createElement("div"); exp.className="exp";
-      exp.innerHTML='<div class="verdict"></div><div class="et"></div><span class="src"></span>';
+      exp.innerHTML='<div class="verdict"></div><div class="ex2"></div><div class="et"></div><span class="src"></span>';
       exp.querySelector(".et").textContent=q.e;
       const sp=exp.querySelector(".src"); sp.classList.add(srcKind(q.s)); sp.textContent=srcLabel(q.s);
-      card.append(meta,h,opts,exp); box.appendChild(card);
+      const fl=document.createElement("span"); fl.className="form"; fl.textContent="Dạng: "+FORMS[form];
+      const h=document.createElement("h3");
+      card.append(meta,fl,h);
+
+      if(form==="recall"){
+        h.textContent=q.q;
+        const r=document.createElement("div"); r.className="recall";
+        const show=document.createElement("button"); show.className="primary"; show.textContent="Tự trả lời trong đầu rồi bấm để xem đáp án";
+        show.onclick=()=>{
+          show.remove();
+          const ab=document.createElement("div"); ab.className="ansbox"; ab.textContent="Đáp án: "+q.o[q.a];
+          const y=document.createElement("button"); y.textContent="✓ Mình nhớ đúng";
+          const n=document.createElement("button"); n.textContent="✗ Mình chưa nhớ / nhớ sai";
+          y.onclick=()=>finish(card,q,true,"Tốt! Bạn tự nhớ đúng.");
+          n.onclick=()=>finish(card,q,false,"Đánh dấu chưa nhớ – câu này được lưu vào mục ôn lại câu sai.");
+          r.append(ab,y,n);
+        };
+        r.appendChild(show); card.append(r,exp); box.appendChild(card); return;
+      }
+
+      const v = buildView(q,form);
+      h.textContent=v.h;
+      if(v.stmt){ const st=document.createElement("div"); st.className="stmt";
+        st.innerHTML='<b></b><span></span>'; st.children[0].textContent=v.stmt[0]; st.children[1].textContent=v.stmt[1];
+        if(form==="tf"){ st.innerHTML='<b></b><span></span><b style="margin-top:8px"></b><span></span>';
+          st.children[0].textContent="Câu hỏi"; st.children[1].textContent=q.q;
+          st.children[2].textContent="Câu trả lời được đưa ra"; st.children[3].textContent=v.stmt[1].replace(/^Trả lời: /,""); }
+        card.appendChild(st); }
+      if(v.extra) exp.querySelector(".ex2").textContent=v.extra;
+      const opts=document.createElement("div"); opts.className="opts";
+      let order = v.opts.map((_,i)=>i);
+      if(!v.fixed) order = (form==="goc" && !shufO) ? fixedOrder(q) : shuffle(order);
+      order.forEach((k,pos)=>{
+        const o=v.opts[k];
+        const b=document.createElement("button"); b.className="opt"; b.dataset.ok=o.ok?"1":"";
+        b.innerHTML='<span class="k"></span><span class="t"></span><span class="mk"></span>';
+        b.children[0].textContent="ABCDEF"[pos]; b.children[1].textContent=o.t;
+        if(o.sub){ const sm=document.createElement("small"); sm.textContent=o.sub; b.children[1].appendChild(sm); }
+        b.onclick=()=>choose(card,q,b);
+        opts.appendChild(b);
+      });
+      card.append(opts,exp); box.appendChild(card);
     });
     updateScore();
   }
 
-  function choose(card,q,oi){
+  function finish(card,q,ok,msg){
     if(card.classList.contains("done")) return;
-    const ok = oi===q.a; answered[q.id]=ok;
+    answered[q.id]=ok;
     card.classList.add("done", ok?"ok":"no");
-    card.querySelectorAll(".opt").forEach(b=>{
-      const v=+b.dataset.oi; b.disabled=true;
-      if(v===q.a){ b.classList.add("correct"); b.querySelector(".mk").textContent="✓ Đúng"; }
-      else if(v===oi){ b.classList.add("wrong"); b.querySelector(".mk").textContent="✗ Bạn chọn"; }
-      else b.classList.add("dim");
-    });
-    const letter = [...card.querySelectorAll(".opt")].find(b=>+b.dataset.oi===q.a).querySelector(".k").textContent;
-    card.querySelector(".verdict").textContent = ok ? "Chính xác!" : "Chưa đúng – đáp án đúng là "+letter+".";
+    card.querySelectorAll(".recall button").forEach(b=>b.disabled=true);
+    card.querySelector(".verdict").textContent=msg;
     if(ok) wrongBank.delete(q.id); else wrongBank.add(q.id);
     saveWrong(); updateScore();
+  }
+
+  function choose(card,q,btn){
+    if(card.classList.contains("done")) return;
+    const ok = !!btn.dataset.ok;
+    let letter="";
+    card.querySelectorAll(".opt").forEach(b=>{
+      b.disabled=true;
+      if(b.dataset.ok){ b.classList.add("correct"); b.querySelector(".mk").textContent="✓ Đúng"; letter=b.querySelector(".k").textContent; }
+      else if(b===btn){ b.classList.add("wrong"); b.querySelector(".mk").textContent="✗ Bạn chọn"; }
+      else b.classList.add("dim");
+    });
+    finish(card,q,ok, ok ? "Chính xác!" : "Chưa đúng – đáp án đúng là "+letter+".");
   }
 
   function updateScore(){
@@ -650,7 +740,7 @@ QB.push(
   $("rRetryWrong").onclick=()=>{ const l=current.filter(q=>answered[q.id]===false); if(l.length) render(l); else alert("Bạn không sai câu nào!"); };
   $("rNewExam").onclick=startExam;
   $("topicSel").onchange=startStudy; $("srcSel").onchange=startStudy;
-  $("shufQ").onchange=startStudy; $("shufO").onchange=()=>render(current.slice());
+  $("shufQ").onchange=startStudy; $("shufO").onchange=()=>render(current.slice()); $("formSel").onchange=()=>render(current.slice());
   $("toTop").onclick=()=>window.scrollTo({top:0,behavior:"smooth"});
 
   fillTopics(); saveWrong(); startStudy();
