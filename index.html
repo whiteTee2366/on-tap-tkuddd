@@ -103,12 +103,9 @@ label.tg{font-size:.88rem;display:flex;gap:6px;align-items:center;cursor:pointer
   </div>
   <div class="row"><span class="lbl">Cách hỏi</span>
     <select id="formSel" autocomplete="off">
-      <option value="goc">Gốc – chọn 1 trong 4 đáp án</option>
-      <option value="mix" selected>Trộn nhiều dạng (khuyên dùng để hiểu bản chất)</option>
-      <option value="tf">Đúng / Sai – xét một nhận định</option>
-      <option value="rev">Hỏi ngược – cho đáp án, tìm câu hỏi</option>
-      <option value="odd">Tìm phát biểu SAI trong 4 phát biểu</option>
-      <option value="recall">Tự nhớ – ẩn đáp án, tự trả lời rồi tự chấm</option>
+      <option value="mix" selected>Trộn ngẫu nhiên: chọn ABCD và Đúng/Sai</option>
+      <option value="goc">Chỉ chọn ABCD</option>
+      <option value="tf">Chỉ Đúng / Sai</option>
     </select>
   </div>
   <div class="row"><span class="lbl">Tùy chọn</span>
@@ -592,7 +589,7 @@ QB.push(
   }
 
   // ===== Các dạng hỏi: cùng nội dung, khác cách hỏi =====
-  const FORMS = {goc:"Dạng gốc",tf:"Đúng / Sai",rev:"Hỏi ngược",odd:"Tìm phát biểu SAI",recall:"Tự nhớ"};
+  const FORMS = {goc:"Chọn ABCD",tf:"Đúng / Sai",rev:"Hỏi ngược",odd:"Tìm phát biểu SAI",recall:"Tự nhớ"};
   const pick = a => a[Math.floor(Math.random()*a.length)];
   // Câu khác cùng chủ đề (thiếu thì lấy cùng chương) để làm phương án nhiễu
   function others(q,n){
@@ -631,7 +628,7 @@ QB.push(
     if(!list.length){ box.innerHTML='<div class="empty">Không có câu hỏi nào phù hợp bộ lọc.</div>'; updateScore(); return; }
     const shufO=$("shufO").checked, mode=$("formSel").value;
     list.forEach((q,idx)=>{
-      const form = mode==="mix" ? pick(["goc","tf","rev","odd","recall"]) : mode;
+      const form = mode==="mix" ? pick(["goc","tf"]) : mode;
       const card=document.createElement("div"); card.className="q"; card.dataset.id=q.id;
       const meta=document.createElement("div"); meta.className="meta";
       meta.innerHTML='<span class="tag"></span><span class="tag"></span>';
