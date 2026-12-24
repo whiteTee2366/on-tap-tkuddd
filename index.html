@@ -109,7 +109,7 @@ label.tg{font-size:.88rem;display:flex;gap:6px;align-items:center;cursor:pointer
     </select>
   </div>
   <div class="row"><span class="lbl">Tùy chọn</span>
-    <label class="tg"><input type="checkbox" id="shufQ"> Trộn thứ tự câu</label>
+    <label class="tg"><input type="checkbox" id="shufQ" checked autocomplete="off"> Trộn thứ tự câu</label>
     <label class="tg"><input type="checkbox" id="shufO" checked> Trộn đáp án</label>
   </div>
   <div class="row"><span class="lbl">Chế độ</span>
@@ -741,6 +741,7 @@ QB.push(
   $("shufQ").onchange=startStudy; $("shufO").onchange=()=>render(current.slice()); $("formSel").onchange=()=>render(current.slice());
   $("toTop").onclick=()=>window.scrollTo({top:0,behavior:"smooth"});
 
+  $("shufQ").checked=true; // luôn xáo thứ tự câu khi mở trang
   $("formSel").value="mix"; // luôn mở ở chế độ trộn, kể cả khi trình duyệt khôi phục lựa chọn cũ
   fillTopics(); saveWrong(); startStudy();
 })();
